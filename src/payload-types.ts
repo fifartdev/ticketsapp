@@ -69,6 +69,10 @@ export interface Config {
   collections: {
     users: User;
     media: Media;
+    matches: Match;
+    orders: Order;
+    tickets: Ticket;
+    'check-ins': CheckIn;
     'payload-kv': PayloadKv;
     'payload-locked-documents': PayloadLockedDocument;
     'payload-preferences': PayloadPreference;
@@ -78,13 +82,17 @@ export interface Config {
   collectionsSelect: {
     users: UsersSelect<false> | UsersSelect<true>;
     media: MediaSelect<false> | MediaSelect<true>;
+    matches: MatchesSelect<false> | MatchesSelect<true>;
+    orders: OrdersSelect<false> | OrdersSelect<true>;
+    tickets: TicketsSelect<false> | TicketsSelect<true>;
+    'check-ins': CheckInsSelect<false> | CheckInsSelect<true>;
     'payload-kv': PayloadKvSelect<false> | PayloadKvSelect<true>;
     'payload-locked-documents': PayloadLockedDocumentsSelect<false> | PayloadLockedDocumentsSelect<true>;
     'payload-preferences': PayloadPreferencesSelect<false> | PayloadPreferencesSelect<true>;
     'payload-migrations': PayloadMigrationsSelect<false> | PayloadMigrationsSelect<true>;
   };
   db: {
-    defaultIDType: string;
+    defaultIDType: number;
   };
   fallbackLocale: null;
   globals: {};
@@ -122,7 +130,10 @@ export interface UserAuthOperations {
  * via the `definition` "users".
  */
 export interface User {
-  id: string;
+  id: number;
+  firstName: string;
+  lastName: string;
+  role: 'super-admin' | 'admin' | 'gatekeeper';
   updatedAt: string;
   createdAt: string;
   email: string;
@@ -147,7 +158,7 @@ export interface User {
  * via the `definition` "media".
  */
 export interface Media {
-  id: string;
+  id: number;
   alt: string;
   updatedAt: string;
   createdAt: string;
@@ -162,11 +173,124 @@ export interface Media {
   focalY?: number | null;
 }
 /**
+ * Manage matches and ticket availability
+ *
+ * This interface was referenced by `Config`'s JSON-Schema
+ * via the `definition` "matches".
+ */
+export interface Match {
+  id: number;
+  title: string;
+  /**
+   * URL-friendly identifier (auto-generated from title)
+   */
+  slug: string;
+  homeTeam: string;
+  awayTeam: string;
+  venue: string;
+  matchDate: string;
+  /**
+   * e.g. 20:45
+   */
+  kickoffTime: string;
+  salesOpen: string;
+  salesClose: string;
+  /**
+   * Price in EUR (e.g. 15.00)
+   */
+  ticketPrice: number;
+  capacity: number;
+  ticketsSold?: number | null;
+  status: 'draft' | 'published' | 'sold-out' | 'completed';
+  description?: string | null;
+  image?: (number | null) | Media;
+  updatedAt: string;
+  createdAt: string;
+}
+/**
+ * Ticket purchase orders
+ *
+ * This interface was referenced by `Config`'s JSON-Schema
+ * via the `definition` "orders".
+ */
+export interface Order {
+  id: number;
+  customerName: string;
+  customerEmail: string;
+  match: number | Match;
+  paymentStatus: 'pending' | 'paid' | 'failed' | 'refunded';
+  paymentProvider?: ('stripe' | 'viva') | null;
+  /**
+   * Stripe session/payment intent ID or Viva order code
+   */
+  paymentReference?: string | null;
+  totalAmount: number;
+  quantity?: number | null;
+  metadata?:
+    | {
+        [k: string]: unknown;
+      }
+    | unknown[]
+    | string
+    | number
+    | boolean
+    | null;
+  updatedAt: string;
+  createdAt: string;
+}
+/**
+ * Individual tickets issued for matches
+ *
+ * This interface was referenced by `Config`'s JSON-Schema
+ * via the `definition` "tickets".
+ */
+export interface Ticket {
+  id: number;
+  ticketCode: string;
+  /**
+   * Secure token embedded in QR code (never expose DB IDs)
+   */
+  qrToken: string;
+  /**
+   * SHA-256 hash of qrToken for fast DB lookup
+   */
+  qrHash: string;
+  purchaserName: string;
+  purchaserEmail: string;
+  match: number | Match;
+  order: number | Order;
+  issuedAt: string;
+  checkedIn?: boolean | null;
+  checkedInAt?: string | null;
+  checkedInBy?: (number | null) | User;
+  updatedAt: string;
+  createdAt: string;
+}
+/**
+ * Immutable check-in audit log
+ *
+ * This interface was referenced by `Config`'s JSON-Schema
+ * via the `definition` "check-ins".
+ */
+export interface CheckIn {
+  id: number;
+  ticket: number | Ticket;
+  scannedAt: string;
+  scannerUser: number | User;
+  /**
+   * User-agent or device identifier
+   */
+  scannerDevice?: string | null;
+  match: number | Match;
+  updatedAt: string;
+  createdAt: string;
+}
+/**
  * This interface was referenced by `Config`'s JSON-Schema
  * via the `definition` "payload-kv".
  */
 export interface PayloadKv {
-  id: string;
+  id: number;
   key: string;
   data:
     | {
@@ -183,20 +307,36 @@ export interface PayloadKv {
  * via the `definition` "payload-locked-documents".
  */
 export interface PayloadLockedDocument {
-  id: string;
+  id: number;
   document?:
     | ({
         relationTo: 'users';
-        value: string | User;
+        value: number | User;
       } | null)
     | ({
         relationTo: 'media';
-        value: string | Media;
+        value: number | Media;
+      } | null)
+    | ({
+        relationTo: 'matches';
+        value: number | Match;
+      } | null)
+    | ({
+        relationTo: 'orders';
+        value: number | Order;
+      } | null)
+    | ({
+        relationTo: 'tickets';
+        value: number | Ticket;
+      } | null)
+    | ({
+        relationTo: 'check-ins';
+        value: number | CheckIn;
       } | null);
   globalSlug?: string | null;
   user: {
     relationTo: 'users';
-    value: string | User;
+    value: number | User;
   };
   updatedAt: string;
   createdAt: string;
@@ -206,10 +346,10 @@ export interface PayloadLockedDocument {
  * via the `definition` "payload-preferences".
  */
 export interface PayloadPreference {
-  id: string;
+  id: number;
   user: {
     relationTo: 'users';
-    value: string | User;
+    value: number | User;
   };
   key?: string | null;
   value?:
@@ -229,7 +369,7 @@ export interface PayloadPreference {
  * via the `definition` "payload-migrations".
  */
 export interface PayloadMigration {
-  id: string;
+  id: number;
   name?: string | null;
   batch?: number | null;
   updatedAt: string;
@@ -240,6 +380,9 @@ export interface PayloadMigration {
  * via the `definition` "users_select".
  */
 export interface UsersSelect<T extends boolean = true> {
+  firstName?: T;
+  lastName?: T;
+  role?: T;
   updatedAt?: T;
   createdAt?: T;
   email?: T;
@@ -274,6 +417,78 @@ export interface MediaSelect<T extends boolean = true> {
   height?: T;
   focalX?: T;
   focalY?: T;
+}
+/**
+ * This interface was referenced by `Config`'s JSON-Schema
+ * via the `definition` "matches_select".
+ */
+export interface MatchesSelect<T extends boolean = true> {
+  title?: T;
+  slug?: T;
+  homeTeam?: T;
+  awayTeam?: T;
+  venue?: T;
+  matchDate?: T;
+  kickoffTime?: T;
+  salesOpen?: T;
+  salesClose?: T;
+  ticketPrice?: T;
+  capacity?: T;
+  ticketsSold?: T;
+  status?: T;
+  description?: T;
+  image?: T;
+  updatedAt?: T;
+  createdAt?: T;
+}
+/**
+ * This interface was referenced by `Config`'s JSON-Schema
+ * via the `definition` "orders_select".
+ */
+export interface OrdersSelect<T extends boolean = true> {
+  customerName?: T;
+  customerEmail?: T;
+  match?: T;
+  paymentStatus?: T;
+  paymentProvider?: T;
+  paymentReference?: T;
+  totalAmount?: T;
+  quantity?: T;
+  metadata?: T;
+  updatedAt?: T;
+  createdAt?: T;
+}
+/**
+ * This interface was referenced by `Config`'s JSON-Schema
+ * via the `definition` "tickets_select".
+ */
+export interface TicketsSelect<T extends boolean = true> {
+  ticketCode?: T;
+  qrToken?: T;
+  qrHash?: T;
+  purchaserName?: T;
+  purchaserEmail?: T;
+  match?: T;
+  order?: T;
+  issuedAt?: T;
+  checkedIn?: T;
+  checkedInAt?: T;
+  checkedInBy?: T;
+  updatedAt?: T;
+  createdAt?: T;
+}
+/**
+ * This interface was referenced by `Config`'s JSON-Schema
+ * via the `definition` "check-ins_select".
+ */
+export interface CheckInsSelect<T extends boolean = true> {
+  ticket?: T;
+  scannedAt?: T;
+  scannerUser?: T;
+  scannerDevice?: T;
+  match?: T;
+  updatedAt?: T;
+  createdAt?: T;
 }
 /**
  * This interface was referenced by `Config`'s JSON-Schema
